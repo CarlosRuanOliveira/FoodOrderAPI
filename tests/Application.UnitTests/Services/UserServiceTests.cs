@@ -29,7 +29,7 @@ public class UserServiceTests
             FirstName = "John",
             LastName = "Doe",
             Email = "john@example.com",
-            PhoneNumber = "123456789",
+            PhoneNumber = "11999999999",
             Password = "SenhaForte123!"
         };
 
@@ -52,7 +52,7 @@ public class UserServiceTests
             FirstName = "John",
             LastName = "Doe",
             Email = "john@example.com",
-            PhoneNumber = "123456789",
+            PhoneNumber = "11999999999",
             Password = "senhafraca"
         };
 

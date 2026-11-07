@@ -1,0 +1,70 @@
+name: Test and update code index
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-index-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  update-index:
+    runs-on: [self-hosted, Windows, X64, code-indexer-e5]
+    timeout-minutes: 30
+    env:
+      CODE_INDEXER_DLL: ${{ vars.CODE_INDEXER_DLL }}
+      CODE_INDEXER_MODEL_DIR: ${{ vars.CODE_INDEXER_MODEL_DIR }}
+      CODE_INDEXER_INDEX: ${{ vars.CODE_INDEXER_INDEX }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Validate persistent paths before checkout
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspaceRoot = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+          foreach ($name in @('CODE_INDEXER_DLL','CODE_INDEXER_MODEL_DIR','CODE_INDEXER_INDEX')) {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ([string]::IsNullOrWhiteSpace($value) -or -not [IO.Path]::IsPathFullyQualified($value)) {
+              throw "Configure a repository variable $name with an absolute persistent path."
+            }
+            $resolved = [IO.Path]::GetFullPath($value)
+            if ($resolved.StartsWith($workspaceRoot, [StringComparison]::OrdinalIgnoreCase) -or
+                $resolved.TrimEnd('\','/') -eq $workspaceRoot.TrimEnd('\','/')) {
+              throw "$name must be outside the checkout workspace."
+            }
+          }
+          if (-not (Test-Path -LiteralPath $env:CODE_INDEXER_DLL -PathType Leaf)) { throw 'Publish the CodeIndexer CLI before running the workflow.' }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:CODE_INDEXER_MODEL_DIR 'model.onnx'))) { throw 'E5 model not installed.' }
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Test the indexed repository
+        run: |
+          dotnet test tests/Application.UnitTests/Tests.csproj --configuration Release --logger trx --results-directory "$env:RUNNER_TEMP/food-order-tests"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Update and publish only after successful tests
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP "code-index-update-$env:GITHUB_RUN_ID.json"
+          & dotnet $env:CODE_INDEXER_DLL sync $env:GITHUB_WORKSPACE --output $env:CODE_INDEXER_INDEX --model-dir $env:CODE_INDEXER_MODEL_DIR --expected-commit $env:GITHUB_SHA --report $report
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save test evidence and update metrics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-index-evidence-${{ github.run_id }}
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/food-order-tests/*.trx
+            ${{ runner.temp }}/code-index-update-${{ github.run_id }}.json

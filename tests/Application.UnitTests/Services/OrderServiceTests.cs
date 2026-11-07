@@ -27,7 +27,7 @@ public class OrderServiceTests
     {
         var request = new CreateOrderDTO
         {
-            CustomerPhoneNumber = "123456789",
+            CustomerPhoneNumber = "11999999999",
             CustomerFirstName = "John",
             CustomerLastName = "Doe",
             OrderItems = new List<OrderItemDTO> { new() { ItemId = 1, Quantity = 2 } }
