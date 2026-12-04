@@ -46,11 +46,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
       - name: Test the indexed repository
         run: |
           dotnet test tests/Application.UnitTests/Tests.csproj --configuration Release --logger trx --results-directory "$env:RUNNER_TEMP/food-order-tests"
