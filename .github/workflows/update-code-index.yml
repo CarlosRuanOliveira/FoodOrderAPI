@@ -14,13 +14,13 @@ concurrency:
 
 jobs:
   update-index:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.actor == 'CarlosRuanOliveira'
     runs-on: [self-hosted, Windows, X64, code-indexer-e5]
     timeout-minutes: 30
     env:
-      CODE_INDEXER_DLL: ${{ vars.CODE_INDEXER_DLL }}
-      CODE_INDEXER_MODEL_DIR: ${{ vars.CODE_INDEXER_MODEL_DIR }}
-      CODE_INDEXER_INDEX: ${{ vars.CODE_INDEXER_INDEX }}
+      CODE_INDEXER_DLL: ${{ secrets.CODE_INDEXER_DLL }}
+      CODE_INDEXER_MODEL_DIR: ${{ secrets.CODE_INDEXER_MODEL_DIR }}
+      CODE_INDEXER_INDEX: ${{ secrets.CODE_INDEXER_INDEX }}
     defaults:
       run:
         shell: pwsh
