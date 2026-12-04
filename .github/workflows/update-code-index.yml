@@ -55,6 +55,46 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP "code-index-update-$env:GITHUB_RUN_ID.json"
           & dotnet $env:CODE_INDEXER_DLL sync $env:GITHUB_WORKSPACE --output $env:CODE_INDEXER_INDEX --model-dir $env:CODE_INDEXER_MODEL_DIR --expected-commit $env:GITHUB_SHA --report $report
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve remote execution evidence
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          $evidenceRoot = Join-Path (Split-Path -Parent $env:CODE_INDEXER_INDEX) 'remote-evidence'
+          $runRoot = Join-Path $evidenceRoot $env:GITHUB_RUN_ID
+          New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
+
+          $metadata = [ordered]@{
+            RunId = $env:GITHUB_RUN_ID
+            SourceCommit = $env:GITHUB_SHA
+            Actor = $env:GITHUB_ACTOR
+            Ref = $env:GITHUB_REF
+            EventName = $env:GITHUB_EVENT_NAME
+            JobStatus = $env:JOB_STATUS
+            RecordedAtUtc = [DateTimeOffset]::UtcNow.ToString('O')
+          }
+          $metadataPath = Join-Path $env:RUNNER_TEMP "run-metadata-$env:GITHUB_RUN_ID.json"
+          $metadata | ConvertTo-Json | Set-Content -LiteralPath $metadataPath -Encoding utf8
+          Copy-Item -LiteralPath $metadataPath -Destination (Join-Path $runRoot 'run-metadata.json') -Force
+
+          $report = Join-Path $env:RUNNER_TEMP "code-index-update-$env:GITHUB_RUN_ID.json"
+          if (Test-Path -LiteralPath $report) {
+            Copy-Item -LiteralPath $report -Destination (Join-Path $runRoot 'update-report.json') -Force
+          }
+
+          $activePath = Join-Path $env:CODE_INDEXER_INDEX 'active.json'
+          if (Test-Path -LiteralPath $activePath) {
+            $activeArtifact = Join-Path $env:RUNNER_TEMP "active-$env:GITHUB_RUN_ID.json"
+            Copy-Item -LiteralPath $activePath -Destination $activeArtifact -Force
+            Copy-Item -LiteralPath $activePath -Destination (Join-Path $runRoot 'active.json') -Force
+            $active = Get-Content -LiteralPath $activePath -Raw | ConvertFrom-Json
+            $manifestPath = Join-Path $env:CODE_INDEXER_INDEX "versions/$($active.VersionId)/manifest.json"
+            if (Test-Path -LiteralPath $manifestPath) {
+              $manifestArtifact = Join-Path $env:RUNNER_TEMP "manifest-$env:GITHUB_RUN_ID.json"
+              Copy-Item -LiteralPath $manifestPath -Destination $manifestArtifact -Force
+              Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $runRoot 'manifest.json') -Force
+            }
+          }
       - name: Save test evidence and update metrics
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -64,3 +104,6 @@ jobs:
           path: |
             ${{ runner.temp }}/food-order-tests/*.trx
             ${{ runner.temp }}/code-index-update-${{ github.run_id }}.json
+            ${{ runner.temp }}/run-metadata-${{ github.run_id }}.json
+            ${{ runner.temp }}/active-${{ github.run_id }}.json
+            ${{ runner.temp }}/manifest-${{ github.run_id }}.json
